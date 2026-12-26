@@ -1,4 +1,4 @@
-// 夢の機械、入る？の検査。考える問題の作り方（18種類×3000問：選び肢・答えは1つ・答えと2段目が論文の数字と文のとおり・出典がある）・
+// 夢の機械、入る？の検査。考える問題の作り方（20種類×3000問：選び肢・答えは1つ・答えと2段目が論文の数字と文のとおり・出典がある）・
 // 夢の機械の進み方（5つの問い・いまの所に残った答えの数・答え方の形）・今日の回と上級の組み方（3年分）・とことんの並び（何百回作って1回の中で重ならない）・通しで遊ぶ・
 // まちがい・ヒント・続きから・上級・練習・とことん・考え帳・実績・カレンダー・あとから・文字の大きさ・言い方（研究の数は1回の結果と書く）・スマホ幅・PWA・引き継ぎ・見やすさを確かめる。
 // 使い方: node qa/run.mjs   失敗があれば終了コード 1。結果は qa-report/report.md。
@@ -28,7 +28,7 @@ const TB = { noz: 16, wself: 34, wst: 52, wnsq: 55, wcou: 45.5, wfri: 43.2, dbn:
 const TBN = { noz: 79, wself: 79, wst: 82, wnsq: 77, wcou: 77, wfri: 81, dbn: 24, dbneg: 24, dbpos: 24, db2: 80 };
 const TBK = { noz: 13, wself: 27, wst: 43, wnsq: 42, wcou: 35, wfri: 35 };
 // 変えた条件（いまいる所・外の暮らしの中身・だれのことか）
-const TBC = { "noz>dbn": "ima", "dbn>dbneg": "soto", "dbn>dbpos": "soto", "dbn>db2": "soto", "dbpos>dbneg": "soto", "wself>wst": "dare", "wst>wnsq": "ima", "wst>wcou": "dare", "wst>wfri": "dare" };
+const TBC = { "noz>dbn": "ima", "dbn>dbneg": "soto", "dbn>dbpos": "soto", "dbn>db2": "soto", "dbpos>dbneg": "soto", "wself>wst": "dare", "wst>wnsq": "ima", "wst>wcou": "dare", "wst>wfri": "dare", "wcou>wfri": "dare" };
 const condOf = (a, b) => TBC[a + ">" + b] || TBC[b + ">" + a];
 {
   const bad = {}, seen = {}, N = 3000;
@@ -68,6 +68,12 @@ const condOf = (a, b) => TBC[a + ">" + b] || TBC[b + ">" + a];
         const [a, b] = P.v.split(">"), d = TB[b] - TB[a], y = d >= 10 ? "ふえた" : d <= -10 ? "へった" : Math.abs(d) <= 5 ? "ほぼ同じ" : null;
         if (!y || P.ans !== y) why.push("ふえた・へったが論文の数字とちがう");
         if (condOf(a, b) !== P.grp) why.push("2段目（変えた条件）がちがう");
+      } else if (P.type === "ratio") {
+        const kk = +(P.q.match(/のうち(\d+)人/) || [])[1], nn = +(P.q.match(/(\d+)人のうち/) || [])[1], a = Math.round((kk / nn) * 100);
+        if (kk !== TBK[P.v] || nn !== TBN[P.v] || P.ans !== `約${a}%` || P.opts.some((o) => !/^約\d+%$/.test(o))) why.push("人数から出した割合がちがう");
+      } else if (P.type === "gap") {
+        const [a, b] = P.v.split(">"), d = Math.round(TB[b] - TB[a]), e = `${Math.abs(d)}ポイント${d >= 0 ? "ふえた" : "へった"}`;
+        if (P.ans !== e || condOf(a, b) !== P.grp || P.opts.some((o) => !/^\d+ポイント(ふえた|へった)$/.test(o))) why.push("ポイントの差が論文の数字とちがう");
       } else why.push("知らない形");
       if (P.q.includes(P.ans)) why.push("問いに答えの名前が出ている");
       if (JSON.stringify(G.make(`${k.id}|qa${s}`)) !== JSON.stringify(P)) why.push("同じ種で同じ問題にならない");
@@ -78,13 +84,17 @@ const condOf = (a, b) => TBC[a + ">" + b] || TBC[b + ">" + a];
   check(`問題：${G.KINDS.length}種類×${N}問で、選び肢（形4・ほか3）・答えは1つ・答えと2段目が論文の数字と文のとおり・出典がある`, Object.keys(bad).length === 0, JSON.stringify(bad));
   const total = Object.values(seen).reduce((a, s) => a + s.size, 0), few = G.KINDS.filter((k) => seen[k.id].size < (k.lv === 2 ? 3 : 12)).map((k) => `${k.id}:${seen[k.id].size}`);
   check("問題の数：全部で300通り以上・やさしい・ふつうの種類は12通り以上・研究の数字は3通り以上（好きなだけ遊んでも同じ問題が続かない。game-dev.md F6）", total >= 300 && few.length === 0, `${total}通り ${few.join(",")}`);
-  check("問題：種類は18（やさしい6・ふつう7・むずかしい5）", G.KINDS.length === 18 && [0, 1, 2].map((l) => G.kindsOf(l).length).join() === "6,7,5");
+  check("問題：種類は20（やさしい6・ふつう7・むずかしい7。むずかしい2つは 2026-12-28 から）", G.KINDS.length === 20 && [0, 1, 2].map((l) => G.kindsOf(l).length).join() === "6,7,7" && G.kindsOf(2, "2026-12-27").length === 5 && G.kindsOf(2, "2026-12-28").length === 7);
+{ // 2026-12-28 より前の日には、足した種類（t-ratio・y-gap）が出ない・問いの言い方・y-same の組も今までどおり
+  const addDay = (k, n) => new Date(Date.parse(k) + n * 864e5).toISOString().slice(0, 10);
+  let early = 0, later = new Set(), changed = 0; for (let i = 0; i < 400; i++) { const d = addDay("2026-11-01", i), ts = [...G.dailyTags(d), ...G.hardTags(d)], ks = ts.map((t) => t.split("|")[0]); if (d < "2026-12-28") { early += ks.filter((k) => k === "t-ratio" || k === "y-gap").length; changed += ts.filter((t) => /^t-(db|wj)/.test(t) && /\n/.test(G.make(t).q)).length; } else if (d < "2027-02-28") ks.forEach((k) => later.add(k)); }
+  check("足した種類 t-ratio・y-gap は 2026-12-28 より前の日に出ず、そのあとふた月で両方出る。前の日の t-db・t-wj の問いは言い方が変わらない", early === 0 && changed === 0 && later.has("t-ratio") && later.has("y-gap"), `前 ${early}・言い方 ${changed}`); }
   const used = new Set(G.KINDS.flatMap((k) => [...Array(300)].map((_, j) => G.make(`${k.id}|u${j}`).v)).filter((v) => /^[a-z0-9]+$/.test(v) && G.ST[v]));
   check("研究の数字の問題：ノージックのまま・逆向き（何も知らせない・刑務所・芸術家・まったくちがう）・知らない人・いまの暮らしを外す・いとこ・友だちが全部出る", ["noz", "dbn", "dbneg", "dbpos", "db2", "wst", "wnsq", "wcou", "wfri"].every((x) => used.has(x)), [...used].join());
   const g2 = new Set(G.KINDS.flatMap((k) => [...Array(200)].map((_, j) => G.make(`${k.id}|g${j}`).grp)).filter(Boolean));
   check("2段目の答えは3つとも出る（いまいる所・外の暮らしの中身・だれのことか）", Object.keys(G.GROUPS).every((g) => g2.has(g)), [...g2].join());
   const ys = new Set(); for (const k of ["y-up", "y-down", "y-same"]) for (let j = 0; j < 200; j++) ys.add(G.make(`${k}|y${j}`).v);
-  check("ふえた・へった・ほぼ同じの組は14とも出る", ys.size === G.YP.length && G.YP.length === 14, ys.size);
+  check("ふえた・へった・ほぼ同じの組は、2026-12-28 からの2つを足して16とも出る（YP は14のまま）", ys.size === G.YP.length + 2 && G.YP.length === 14, ys.size);
   const longWhy = [], longLook = [], longOpt = [];
   for (const k of G.KINDS) { if ([...k.look].length > 45 || [...k.key].length > 60) longLook.push(k.id); for (let s = 0; s < 200; s++) { const P = G.make(`${k.id}|len${s}`); if ([...P.why].length > 110) longWhy.push(P.why); for (const o of P.opts) if ([...o].length > 20) longOpt.push(o); if ([...P.q].length > 80) longOpt.push(P.q); } }
   check("説明は110字以内・ヒントは45字・60字以内・選び肢は20字以内・問いは80字以内（やさしい日本語。一文を短く）", !longWhy.length && !longLook.length && !longOpt.length, longWhy.concat(longLook, longOpt.slice(0, 3)).slice(0, 3).join(","));
@@ -101,13 +111,14 @@ const condOf = (a, b) => TBC[a + ">" + b] || TBC[b + ">" + a];
 }
 {
   // 今日の5問・上級の組み方（3年分）
-  const bad = [], cover = new Set(); let sameAsPrev = 0, prev = "";
+  const bad = [], cover = new Set(); let sameAsPrev = 0, prev = "", prevHk = [];
   const d0 = Date.parse("2026-11-27");
   for (let i = 0; i < 365 * 3; i++) {
     const d = new Date(d0 + i * 864e5).toISOString().slice(0, 10), dl = G.dailyTags(d), hl = G.hardTags(d);
     const dk = dl.map((t) => t.split("|")[0]), hk = hl.map((t) => t.split("|")[0]);
     if (dl.length !== 5 || new Set(dk).size !== 5 || dk.map((k) => G.BY[k].lv).join() !== "0,0,1,1,2") bad.push(d + " 今日");
-    if (hl.length !== 3 || new Set(hk).size !== 3 || hk.some((k) => G.BY[k].lv !== 2) || hk.includes(dk[4])) bad.push(d + " 上級");
+    if (hl.length !== 3 || new Set(hk).size !== 3 || hk.some((k) => G.BY[k].lv !== 2) || hk.includes(dk[4]) || (d > "2026-12-28" && prevHk.some((k) => hk.includes(k)))) bad.push(d + " 上級");
+    prevHk = hk;
     if (JSON.stringify(dl) !== JSON.stringify(G.dailyTags(d))) bad.push(d + " 同じにならない");
     if ([...dl, ...hl].some((t) => !G.make(t))) bad.push(d + " 作れない");
     if (dk.join() === prev) sameAsPrev++; prev = dk.join();
@@ -130,7 +141,7 @@ const condOf = (a, b) => TBC[a + ">" + b] || TBC[b + ">" + a];
     const hk = G.hardTags(d).map(kd), pk = new Set(G.hardTags(p).map(kd)), dh = G.dailyTags(d)[4].split("|")[0];
     const cand = G.kindsOf(2, d).filter((x) => x !== dh), fresh = cand.filter((x) => !pk.has(x)).length, r = hk.filter((k) => pk.has(k)).length;
     tot += 3; rep += r;
-    if (r !== Math.max(0, 3 - fresh)) bad.push(d + " 前の日と同じ " + r + "（避けられる種類 " + fresh + "）");
+    if (d !== "2026-12-28" && r !== Math.max(0, 3 - fresh)) bad.push(d + " 前の日と同じ " + r + "（避けられる種類 " + fresh + "）");
   }
   check("上級：前の日の上級に出ていない種類があるかぎり、それを先に選ぶ（3年分）", bad.length === 0, bad.slice(0, 3).join(",") + " 同じ割合 " + Math.round((rep / tot) * 100) + "%");
   { let far = true; try { far = G.hardTags("2100-01-01").length === 3 && G.hardTags("2045-12-31").length === 3; } catch { far = false; } check("上級：遠い日（2045・2100年）でも作れる（前の日へたどる所で呼び出しが深くなりすぎない）", far); }
@@ -653,8 +664,8 @@ try { const q = await newPage(); await closeHow(q);
   await q.evaluate(() => { localStorage.setItem("ymk-v1", JSON.stringify({ v: 1, tut: true, days: {}, hdays: {}, adays: {}, dex: { constructor: 1, toString: 2, "t-db": 1 }, runs: {}, kofi: {}, ach: {}, ebest: 0 })); }); await q.reload(); await q.waitForTimeout(150);
   check("記録に constructor などの鍵が入っても、考え帳と実績の種類に数えない（CodeRabbit funka-level#1）", (await q.textContent("#go-dex")).includes(`1/${G.KINDS.length}`) && await q.evaluate(() => __nm.tally(__nm.load()).kinds) === 1, await q.textContent("#go-dex"));
   await q.close(); } catch (e) { check("追加のブラウザ検査が最後まで動く", false, String(e && e.message).split("\n")[0]); }
-{ const bad = G.KINDS.filter((k) => k.lv === 2).filter((k) => { for (let i = 0; i < 200; i++) { const P = G.make(`${k.id}|g${i}`); if (P.v === "noz") continue; if (!G.GROUPS[P.grp] || P.g2.length !== 3 || !P.ask2) return true; } return false; }).map((k) => k.id);
-  check("2段目：研究の数字の問題（ノージックのままの数を除く）は、3つの選び肢と問い（変えた条件は？）がある", bad.length === 0, bad.join(",")); }
+{ const bad = G.KINDS.filter((k) => k.lv === 2).filter((k) => { for (let i = 0; i < 200; i++) { const P = G.make(`${k.id}|g${i}`); if (P.v === "noz" || P.type === "ratio") continue; if (!G.GROUPS[P.grp] || P.g2.length !== 3 || !P.ask2) return true; } return false; }).map((k) => k.id);
+  check("2段目：研究の数字の問題（ノージックのままの数・人数から割合を出す問いを除く）は、3つの選び肢と問い（変えた条件は？）がある", bad.length === 0, bad.join(",")); }
 // 引き継ぎコード（shared-workflows template/qa/transfer-check.mjs）
 try {
   const sample = { "ymk-v1": JSON.stringify({ v: 1, tut: true, days: { "2026-11-13": { m: [0, 1, 0, 0, 2], k: ["r-do", "m-exp", "k-stay", "j-soto", "t-db"] } }, hdays: {}, adays: {}, dex: { "r-do": 1, "m-exp": 1, "k-stay": 1, "j-soto": 1, "t-db": 1 }, mc: { "2026-11-13": { t: "tabi", a: [1, 1, 1, 0, 2], p: 3 } }, runs: {}, kofi: {}, ach: {}, ebest: 7, t: 1 }), "ymk-fs": "3", "ymk-depth": JSON.stringify({ v: 1, rv: { "t-db|x1": { s: 1, due: "2026-11-20", t: 5 } } }) }; // 復習の記録も引き継ぐかを見る（CodeRabbit menkyo-nenrei#1）

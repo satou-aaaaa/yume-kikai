@@ -13,7 +13,7 @@ Claude Code のクラウドセッションでは `.claude/settings.json` のフ�
 ## push する前の確認
 
 ```bash
-node qa/run.mjs   # 問題（18種類×3000問：答えと2段目が論文の数字どおり）・夢の機械の進み方・今日の回と上級（3年分）・とことん・通しで遊ぶ・続きから・復習・幅320px・PWA・引き継ぎ・見やすさ（CI の QA と同じ）
+node qa/run.mjs   # 問題（20種類×3000問：答えと2段目が論文の数字どおり）・夢の機械の進み方・今日の回と上級（3年分）・とことん・通しで遊ぶ・続きから・復習・幅320px・PWA・引き継ぎ・見やすさ（CI の QA と同じ）
 ```
 
 ## このリポジトリの決まり
@@ -41,3 +41,4 @@ node qa/run.mjs   # 問題（18種類×3000問：答えと2段目が論文の数
 - PR の作り方・マージの仕方は satou-aaaaa/shared-workflows の `routines/pr.md`、全体のきまりは `routines/common.md` に従う。
 - CI の部品は shared-workflows の共通部品を呼ぶ。リポジトリ側の .github/workflows には呼び出しと設定値だけを書く。
 - Claude 以外の AI・人が作業するときは、shared-workflows の `routines/tool-map.md` と `routines/without-claude.md` を読む。
+- 2026-12-28 から上級の種類は前の日と重ならないよう回して選ぶ（`hardPick`）。上級が5種類では必ず重なる（49%）ので、論文の表の問い方を変えた t-ratio（人数÷全体で割合）・y-gap（AからBで何ポイント変わるか）を足して7種類にした（since 2026-12-28。新しい数字は無い）。t-db・t-wj の問いの言い方と y-same の組（いとこ↔友だち）も同じ日から足した。それより前の日の問題は変えない（QA が見る）。
