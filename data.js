@@ -180,14 +180,44 @@
   const majOf = (s) => (s.pa > 70 ? `「${s.A}」が7割より多い` : 100 - s.pa > 70 ? `「${s.B}」が7割より多い` : s.pa >= 30 && s.pa <= 60 && 100 - s.pa >= 30 ? "どちらも3割から6割" : null);
   const shortDesc = (s) => s.desc.replace(/（[^）]*）$/, "");
   function tasuuQ(ids) {
-    return (R) => {
+    return (R, lv, fresh) => {
       const id = ids[ri(R, 0, ids.length - 1)], s = ST[id], ans = majOf(s), c = TCMP[id], b = c ? ST[c[0]] : null;
+      const alt = fresh ? ri(R, 0, 1) : 0; // 2026-12-28 から、問いの言い方を2通りにする（同じ数字の問題が4通りしか無かった）
       return {
-        type: "tasuu", media: BYNAME[s.by], ask: "多かった答えは？", q: `${s.who}に聞いた。${s.desc}。`,
+        type: "tasuu", media: BYNAME[s.by], ask: "多かった答えは？", q: alt ? `${s.desc}。\n${s.who}の答えは？` : `${s.who}に聞いた。${s.desc}。`,
         opts: shuffle(R, [`「${s.A}」が7割より多い`, `「${s.B}」が7割より多い`, "どちらも3割から6割"]), ans,
         grp: c ? c[1] : null, g2: c ? G3.slice() : [], ask2: c ? `「${shortDesc(b)}」とくらべて、変えた条件は？` : "",
         gwhy: c ? `${stText(b)}。変えたのは「${GROUPS[c[1]].name}」。` : "",
         why: `${stText(s)}（${s.p}）。`, src: [SRC[s.by]], v: id,
+      };
+    };
+  }
+
+  // 2026-12-28 から出す新しい種類・問い方（since）。日付の入った札は 2026-12-28 より前なら今までどおり（過去の日の問題を変えない）。日付の無い札（練習・とことん）は新しい形
+  const HARD_ADD = "2026-12-28", newOn = (tag) => { const m = /(\d{4}-\d\d-\d\d)/.exec(String(tag)); return !m || m[1] >= HARD_ADD; };
+  // 人数から割合を出す（論文の人数 k/n。四捨五入）
+  function ratioQ() {
+    const ids = Object.keys(ST).filter((x) => ST[x].k);
+    return (R) => {
+      const id = ids[ri(R, 0, ids.length - 1)], s = ST[id], a = Math.round((s.k / s.n) * 100), below = ri(R, 0, 2);
+      const wrong = [...[a - 6, a - 12].slice(0, below), ...[a + 6, a + 12].slice(0, 2 - below)], ans = `約${a}%`;
+      return {
+        type: "ratio", media: BYNAME[s.by], ask: `「${s.B}」は約何%？`, q: `${s.desc}。\n${s.who}のうち${s.k}人が「${s.B}」。`,
+        opts: shuffle(R, [ans, ...wrong.map((v) => `約${v}%`)]), ans, grp: null, g2: [], ask2: "", gwhy: "",
+        why: `${s.k}÷${s.n}＝約${a}%（${BYNAME[s.by]}・${s.p}）。`, src: [SRC[s.by]], v: id,
+      };
+    };
+  }
+  // AからBに聞き方を変えると、機械を選んだ人は何ポイント変わるか（論文の割合の差）
+  function gapQ() {
+    return (R) => {
+      const [a, b, g] = YP[ri(R, 0, YP.length - 1)], sa = ST[a], sb = ST[b], d = Math.round(sb.mach - sa.mach), w = d >= 0 ? "ふえた" : "へった", m = Math.abs(d), below = ri(R, 0, 2);
+      const wrong = [...[m - 7, m - 14].filter((v) => v >= 1).slice(0, below), ...[m + 7, m + 14]].slice(0, 2), ans = `${m}ポイント${w}`;
+      return {
+        type: "gap", media: "研究の数字", ask: "機械を選んだ人は、AからBで？", q: `A：${shortDesc(sa)}。\nB：${shortDesc(sb)}。`,
+        opts: shuffle(R, [ans, ...wrong.map((v) => `${v}ポイント${w}`)]), ans, grp: g, g2: G3.slice(), ask2: "AとBで変えた条件は？",
+        gwhy: `変えたのは「${GROUPS[g].name}」だけ。`,
+        why: `A ${pc(sa.mach)} → B ${pc(sb.mach)}（機械を選んだ人）。${m}ポイント${w}。`, src: [...new Set([sa.by, sb.by])].map((x) => SRC[x]), v: `${a}>${b}`,
       };
     };
   }
@@ -199,11 +229,14 @@
     ["dbn", "noz", "ima"], ["dbneg", "dbn", "soto"], ["db2", "dbn", "soto"], ["dbneg", "dbpos", "soto"], ["wst", "wself", "dare"],
     ["dbn", "dbpos", "soto"], ["dbpos", "dbn", "soto"], ["wst", "wnsq", "ima"], ["wnsq", "wst", "ima"],
   ];
+  // 2026-12-28 から y-same に足す組（いとこ→友だち。45.5%→43.2% で5ポイント以内）
+  const YP2 = [["wcou", "wfri", "dare"], ["wfri", "wcou", "dare"]];
   const yOf = (a, b) => { const d = ST[b].mach - ST[a].mach; return d >= 10 ? 0 : d <= -10 ? 1 : Math.abs(d) <= 5 ? 2 : -1; };
   function yosouQ(y) {
     const ps = YP.filter(([a, b]) => yOf(a, b) === y);
-    return (R) => {
-      const [a, b, g] = ps[ri(R, 0, ps.length - 1)], sa = ST[a], sb = ST[b];
+    const ps2 = ps.concat(YP2.filter(([a, b]) => yOf(a, b) === y));
+    return (R, lv, fresh) => {
+      const pp = fresh ? ps2 : ps, [a, b, g] = pp[ri(R, 0, pp.length - 1)], sa = ST[a], sb = ST[b];
       return {
         type: "yosou", media: "研究の数字", ask: "機械を選んだ人は、AからBで？", q: `A：${shortDesc(sa)}。\nB：${shortDesc(sb)}。`,
         opts: shuffle(R, Y3), ans: Y3[y], grp: g, g2: G3.slice(), ask2: "AとBで変えた条件は？",
@@ -220,6 +253,8 @@
   const KEY_K = "外では入る・入らない、中では出る・残る。どちらも同じ所を選ぶか見る。";
   const KEY_J = "AとBで、文のちがう所を1つさがします。";
   const KEY_T = "7割より多いのは、ノージックのまま聞いたときと、外が刑務所のときだけ。";
+  const KEY_Z = "人数÷全体の人数で割合。四捨五入して%にします。";
+  const KEY_Z2 = "Aの割合とBの割合のちがいが、ポイントの数。";
   const KEY_Y = "10ポイント以上ちがえば、ふえた・へった。5ポイント以内なら、ほぼ同じ。";
   const KINDS = [
     // ---- やさしい ----
@@ -243,6 +278,9 @@
     K("y-up", 2, "db", "機械を選ぶ人がふえる", "どちらがいまの所に残る聞き方？", KEY_Y, "", yosouQ(0)),
     K("y-down", 2, "db", "機械を選ぶ人がへる", "どちらが外を選びやすい聞き方？", KEY_Y, "", yosouQ(1)),
     K("y-same", 2, "db", "ほとんど変わらない", "変えた条件で、残る理由は変わる？", KEY_Y, "", yosouQ(2)),
+    // 2026-12-28 から出る（since）。論文の表（人数・割合）の問い方を変えただけで、新しい数字は足していない
+    { ...K("t-ratio", 2, "wj", "人数から割合を出す", "人数を全体でわって、%にします。", KEY_Z, "", ratioQ()), since: HARD_ADD },
+    { ...K("y-gap", 2, "db", "何ポイント変わるか", "AとBの機械を選んだ人の割合の差。", KEY_Z2, "", gapQ()), since: HARD_ADD },
   ];
   const BY = Object.fromEntries(KINDS.map((k) => [k.id, k]));
   const kindsOf = (lv, date) => KINDS.filter((k) => k.lv === lv && (!date || !k.since || k.since <= date)).map((k) => k.id);
@@ -256,15 +294,22 @@
   function make(tag) {
     const [kind] = String(tag).split("|"), k = Object.prototype.hasOwnProperty.call(BY, kind) ? BY[kind] : null;
     if (!k) return null;
-    const p = k.make(rng(seedOf(tag)), k.lv);
+    const p = k.make(rng(seedOf(tag)), k.lv, newOn(tag));
     if (!p) return null;
     return { tag, kind, lv: k.lv, name: k.name, look: k.look, key: k.key, why: k.why, src: k.src.map((s) => SRC[s]), ...p };
   }
   // 同じ問題かを見分ける鍵（種類・言い方・選び肢の組・2段目）
   const keyOf = (P) => `${P.kind}:${P.q}:${P.opts.slice().sort().join("/")}:${P.ask2}`;
+  // part:hardPick:begin（shared-workflows の template/parts/data/hardPick.js の写し。ここでは直さない。node scripts/sync-template.mjs で写す）
+  function hardPick(date, pool, extra, n) { const ord = (a) => a.slice().sort((x, y) => seedOf("hard-order:" + x) - seedOf("hard-order:" + y)), p = ord(pool), e = ord(extra || []); while (p.length < 2 * n && e.length) p.push(e.shift()); const s = (Math.floor(Date.parse(date) / 864e5) * n) % p.length; return Array.from({ length: Math.min(n, p.length) }, (_, i) => p[(s + i) % p.length]); }
+  // part:hardPick:end
+  // 2026-12-28 から上級の種類は前の日と重ならないよう回して選ぶ（上級が前の日と同じ種類 49%。上級が5種類では必ず重なるので7種類にした）。
+  // 今日のむずかしい1問は上級の3種類のほかから選ぶ。過去の日の問題は変えない
+  const HARD_ROT_FROM = "2026-12-28";
+  const hardWin = (date) => hardPick(date, kindsOf(2, date), kindsOf(1, date), 3);
   // 今日の5問（やさしい2・ふつう2・むずかしい1）。種類は重ねない
   function dailyTags(date) {
-    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0, date), 2), n = pickN(R, kindsOf(1, date), 2), h = pickN(R, kindsOf(2, date), 1);
+    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0, date), 2), n = pickN(R, kindsOf(1, date), 2), h = pickN(R, date >= HARD_ROT_FROM ? kindsOf(2, date).filter((x) => !hardWin(date).includes(x)) : kindsOf(2, date), 1);
     return [...e, ...n, ...h].map((id, i) => `${id}|${date}:d${i}`);
   }
   // 上級の3問（むずかしいだけ・今日の5問のむずかしいとは別の種類）
@@ -286,6 +331,7 @@
     return fresh.length >= n ? pickN(R, fresh, n) : [...pickN(R, fresh, fresh.length), ...pickN(R, stale, n - fresh.length)];
   }
   function hardTags(date) {
+    if (date >= HARD_ROT_FROM) return hardWin(date).map((id, i) => `${id}|${date}:h${i}`);
     const dh = dailyTags(date)[4].split("|")[0], R = rng(seedOf("hard:" + date)), h = pickFresh(R, kindsOf(2, date).filter((x) => x !== dh), 3, date);
     return h.map((id, i) => `${id}|${date}:h${i}`);
   }
